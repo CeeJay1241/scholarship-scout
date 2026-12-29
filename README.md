@@ -12,6 +12,18 @@ profile.yaml → Orchestrator
                         ↓
                   report.md (ranked opportunities)
 ```
+## Demo
+
+[![asciicast](https://asciinema.org/a/1277383.svg)](https://asciinema.org/a/1277383)
+
+**Timestamps:**
+- `0:11` — Student profile input
+- `0:34` — Pipeline start
+- `0:36` — Phase 1: Search (Gemini query generation + SerpAPI)
+- `1:03` — Phase 2: Extract (HTML fetching + Gemini structured extraction)
+- `2:47` — Phase 3: Rank (Gemini scoring against student profile)
+- `3:04` — Report generated
+- `3:15` — Final report rendered with glow
 
 ### How it works
 
@@ -137,16 +149,3 @@ Set these in your `.env` file:
 ```bash
 pytest
 ```
-
-## Demo
-
-[![asciicast](https://asciinema.org/a/1277383.svg)](https://asciinema.org/a/1277383)
-
-**Timestamps:**
-- `0:11` — Student profile input
-- `0:34` — Pipeline start
-- `0:36` — Phase 1: Search (Gemini query generation + SerpAPI)
-- `1:03` — Phase 2: Extract (HTML fetching + Gemini structured extraction)
-- `2:47` — Phase 3: Rank (Gemini scoring against student profile)
-- `3:04` — Report generated
-- `3:15` — Final report rendered with glow
