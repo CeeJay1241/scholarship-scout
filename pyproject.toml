@@ -12,7 +12,7 @@ dependencies = [
     "click>=8.0",
     "httpx>=0.25",
     "beautifulsoup4>=4.12",
-    "google-generativeai>=0.8",
+    "google-genai",
     "python-dotenv>=1.0",
     "pyyaml>=6.0",
 ]

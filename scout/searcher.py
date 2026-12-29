@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
 import httpx
-import google.generativeai as genai
+from google import genai
 
 from scout.config import GEMINI_API_KEY, GEMINI_MODEL, SERPAPI_API_KEY, MAX_SEARCH_RESULTS, NUM_SEARCH_QUERIES
 from scout.models import StudentProfile, OpportunityType
@@ -49,8 +51,7 @@ class SearcherAgent:
     def __init__(self):
         if not GEMINI_API_KEY:
             raise ValueError("GEMINI_API_KEY not set — add it to your .env file")
-        genai.configure(api_key=GEMINI_API_KEY)
-        self.model = genai.GenerativeModel(GEMINI_MODEL)
+        self.client = genai.Client(api_key=GEMINI_API_KEY)
 
     def generate_queries(self, profile: StudentProfile) -> list[str]:
         """Use Gemini to turn a student profile into targeted search queries."""
@@ -72,7 +73,10 @@ class SearcherAgent:
             citizenship=profile.citizenship,
         )
 
-        response = self.model.generate_content(prompt)
+        response = self.client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=prompt,
+        )
         text = response.text.strip()
 
         # Strip markdown code fences if present
@@ -113,21 +117,23 @@ class SearcherAgent:
         return results
 
     def run(self, profile: StudentProfile) -> list[SearchResult]:
-        """Full pipeline: generate queries → search each → deduplicate by URL."""
+        """Full pipeline: generate queries → search each in parallel → deduplicate by URL."""
         queries = self.generate_queries(profile)
         seen_urls: set[str] = set()
         all_results: list[SearchResult] = []
 
-        for query in queries:
-            try:
-                results = self.search(query)
-                for r in results:
-                    if r.url not in seen_urls:
-                        seen_urls.add(r.url)
-                        all_results.append(r)
-            except Exception as e:
-                print(f"[Searcher] Query failed: {query!r} — {e}")
-                continue
+        with ThreadPoolExecutor(max_workers=min(5, len(queries))) as pool:
+            futures = {pool.submit(self.search, q): q for q in queries}
+            for future in as_completed(futures):
+                query = futures[future]
+                try:
+                    results = future.result()
+                    for r in results:
+                        if r.url not in seen_urls:
+                            seen_urls.add(r.url)
+                            all_results.append(r)
+                except Exception as e:
+                    print(f"[Searcher] Query failed: {query!r} — {e}")
 
         print(f"[Searcher] {len(queries)} queries → {len(all_results)} unique results")
         return all_results

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 
-import google.generativeai as genai
+from google import genai
 
 from scout.config import GEMINI_API_KEY, GEMINI_MODEL
 from scout.models import Opportunity, ScoredOpportunity, StudentProfile
@@ -53,8 +54,7 @@ class RankerAgent:
     def __init__(self):
         if not GEMINI_API_KEY:
             raise ValueError("GEMINI_API_KEY not set — add it to your .env file")
-        genai.configure(api_key=GEMINI_API_KEY)
-        self.model = genai.GenerativeModel(GEMINI_MODEL)
+        self.client = genai.Client(api_key=GEMINI_API_KEY)
 
     def score(self, profile: StudentProfile, opportunity: Opportunity) -> ScoredOpportunity:
         """Score a single opportunity against the profile."""
@@ -76,7 +76,10 @@ class RankerAgent:
         )
 
         try:
-            response = self.model.generate_content(prompt)
+            response = self.client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=prompt,
+            )
             text = response.text.strip()
 
             if text.startswith("```"):
@@ -102,12 +105,9 @@ class RankerAgent:
     def run(
         self, profile: StudentProfile, opportunities: list[Opportunity]
     ) -> list[ScoredOpportunity]:
-        """Score all opportunities and return them sorted by score (highest first)."""
-        scored: list[ScoredOpportunity] = []
-
-        for opp in opportunities:
-            result = self.score(profile, opp)
-            scored.append(result)
+        """Score all opportunities in parallel and return them sorted by score (highest first)."""
+        with ThreadPoolExecutor(max_workers=min(8, len(opportunities))) as pool:
+            scored = list(pool.map(lambda opp: self.score(profile, opp), opportunities))
 
         scored.sort(key=lambda s: s.score, reverse=True)
         print(f"[Ranker] Scored {len(scored)} opportunities")

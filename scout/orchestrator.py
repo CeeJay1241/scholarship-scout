@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
 from scout.models import Opportunity, ScoredOpportunity, StudentProfile
 from scout.searcher import SearcherAgent
 from scout.extractor import ExtractorAgent
@@ -27,14 +29,17 @@ class Orchestrator:
             print("[Orchestrator] No search results found.")
             return generate_report(profile, [])
 
-        # 2. Extract
+        # 2. Extract (parallel)
         print(f"\n=== Phase 2: Extracting ({len(search_results)} pages) ===")
         opportunities: list[Opportunity] = []
-        for i, result in enumerate(search_results, 1):
-            print(f"  [{i}/{len(search_results)}] {result.title[:60]}...")
-            opp = self.extractor.run(result)
-            if opp:
-                opportunities.append(opp)
+        with ThreadPoolExecutor(max_workers=min(8, len(search_results))) as pool:
+            futures = {pool.submit(self.extractor.run, r): r for r in search_results}
+            for future in futures:
+                result = futures[future]
+                print(f"  {result.title[:60]}...")
+                opp = future.result()
+                if opp:
+                    opportunities.append(opp)
 
         print(f"[Orchestrator] Extracted {len(opportunities)} opportunities from {len(search_results)} pages")
 
@@ -52,7 +57,7 @@ class Orchestrator:
 
         print(f"[Orchestrator] {len(unique_opps)} unique after dedup (removed {len(opportunities) - len(unique_opps)})")
 
-        # 4. Rank
+        # 4. Rank (parallel)
         print(f"\n=== Phase 3: Ranking ===")
         scored: list[ScoredOpportunity] = self.ranker.run(profile, unique_opps)
 

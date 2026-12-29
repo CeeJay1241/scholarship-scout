@@ -7,7 +7,7 @@ from datetime import date
 
 import httpx
 from bs4 import BeautifulSoup
-import google.generativeai as genai
+from google import genai
 
 from scout.config import GEMINI_API_KEY, GEMINI_MODEL
 from scout.models import Opportunity, OpportunityType
@@ -49,8 +49,7 @@ class ExtractorAgent:
     def __init__(self):
         if not GEMINI_API_KEY:
             raise ValueError("GEMINI_API_KEY not set — add it to your .env file")
-        genai.configure(api_key=GEMINI_API_KEY)
-        self.model = genai.GenerativeModel(GEMINI_MODEL)
+        self.client = genai.Client(api_key=GEMINI_API_KEY)
 
     def fetch_page_text(self, url: str, max_chars: int = 15000) -> str:
         """Fetch a URL and return its visible text content, truncated to max_chars."""
@@ -78,7 +77,10 @@ class ExtractorAgent:
         prompt = EXTRACTION_PROMPT.format(page_text=page_text)
 
         try:
-            response = self.model.generate_content(prompt)
+            response = self.client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=prompt,
+            )
             text = response.text.strip()
 
             # Strip markdown code fences if present
@@ -102,20 +104,20 @@ class ExtractorAgent:
                 pass
 
         # Map opportunity_type string to enum
-        opp_type_str = data.get("opportunity_type", "scholarship").lower()
+        opp_type_str = (data.get("opportunity_type") or "scholarship").lower()
         if "intern" in opp_type_str:
             opp_type = OpportunityType.INTERNSHIP
         else:
             opp_type = OpportunityType.SCHOLARSHIP
 
         return Opportunity(
-            name=data.get("name", "Unknown"),
+            name=data.get("name") or "Unknown",
             url=url,
             opportunity_type=opp_type,
             deadline=deadline,
-            eligibility=data.get("eligibility", []),
+            eligibility=data.get("eligibility") or [],
             award_amount=data.get("award_amount"),
-            description=data.get("description", ""),
+            description=data.get("description") or "",
             source="Google Search",
         )
 
